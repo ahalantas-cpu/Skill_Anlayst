@@ -30,17 +30,20 @@ results = {"pass": 0, "fail": 0, "skip": 0}
 class TestTimeout(Exception):
     pass
 
+_HAS_SIGALRM = hasattr(signal, "SIGALRM")
+
 def _timeout_handler(signum, frame):
     raise TestTimeout("Test timed out")
 
 def test(name, func, timeout_sec=30):
-    """Run a single test and print the result. Times out after timeout_sec."""
-    # Set alarm (Unix only)
-    old_handler = signal.signal(signal.SIGALRM, _timeout_handler)
-    signal.alarm(timeout_sec)
+    """Run a single test and print the result. Times out after timeout_sec (Unix only)."""
+    if _HAS_SIGALRM:
+        old_handler = signal.signal(signal.SIGALRM, _timeout_handler)
+        signal.alarm(timeout_sec)
     try:
         outcome = func()
-        signal.alarm(0)  # cancel alarm
+        if _HAS_SIGALRM:
+            signal.alarm(0)  # cancel alarm
         if outcome == "skip":
             print(f"  {SKIP}  {name}")
             results["skip"] += 1
@@ -52,12 +55,14 @@ def test(name, func, timeout_sec=30):
         print(f"         └─ Timed out after {timeout_sec}s (network issue or slow feed)")
         results["fail"] += 1
     except Exception as e:
-        signal.alarm(0)
+        if _HAS_SIGALRM:
+            signal.alarm(0)
         print(f"  {FAIL}  {name}")
         print(f"         └─ {type(e).__name__}: {e}")
         results["fail"] += 1
     finally:
-        signal.signal(signal.SIGALRM, old_handler)
+        if _HAS_SIGALRM:
+            signal.signal(signal.SIGALRM, old_handler)
 
 
 # ════════════════════════════════════════════════════════════════════
